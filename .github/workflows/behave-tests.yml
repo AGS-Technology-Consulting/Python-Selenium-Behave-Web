@@ -1,0 +1,108 @@
+name: Selenium Behave Tests with Allure
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        browser: [chrome]
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+        
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        
+    - name: Create required directories
+      run: |
+        mkdir -p logs
+        mkdir -p screenshots
+        mkdir -p reports
+        mkdir -p allure-results
+        
+    - name: Run Behave tests with Allure
+      run: |
+        behave -f allure_behave.formatter:AllureFormatter -o allure-results --junit --junit-directory reports features/
+      continue-on-error: true
+      
+    - name: Get Allure history
+      uses: actions/checkout@v4
+      if: always()
+      continue-on-error: true
+      with:
+        ref: gh-pages
+        path: gh-pages
+        
+    - name: Allure Report action
+      uses: simple-elf/allure-report-action@master
+      if: always()
+      with:
+        allure_results: allure-results
+        allure_history: allure-history
+        keep_reports: 20
+        
+    - name: Deploy Allure report to GitHub Pages
+      if: always()
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_branch: gh-pages
+        publish_dir: allure-history
+        
+    - name: Upload Allure results
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: allure-results-${{ matrix.browser }}
+        path: allure-results/
+        retention-days: 30
+        
+    - name: Upload JUnit reports
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: junit-reports-${{ matrix.browser }}
+        path: reports/
+        retention-days: 30
+        
+    - name: Upload screenshots
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: screenshots-${{ matrix.browser }}
+        path: screenshots/
+        retention-days: 30
+        if-no-files-found: ignore
+        
+    - name: Upload logs
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: test-logs-${{ matrix.browser }}
+        path: logs/
+        retention-days: 30
+        
+    - name: Test Summary
+      if: always()
+      run: |
+        echo "## Behave BDD Test Execution Summary" >> $GITHUB_STEP_SUMMARY
+        echo "✅ Tests executed with Selenium and Behave" >> $GITHUB_STEP_SUMMARY
+        echo "🎭 Browser: ${{ matrix.browser }}" >> $GITHUB_STEP_SUMMARY
+        echo "📊 Check artifacts for detailed reports and screenshots" >> $GITHUB_STEP_SUMMARY
+        echo "🔗 Allure report available on GitHub Pages" >> $GITHUB_STEP_SUMMARY
